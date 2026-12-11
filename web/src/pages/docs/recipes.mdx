@@ -1,0 +1,49 @@
+---
+layout: "@/layouts/Doc.astro"
+title: "Recipes"
+eyebrow: "Patterns"
+description: "Small patterns for using Cloudbox in CI, with agents, and as a proof-producing computer for repo work."
+---
+
+Use recipes when you know the job and need the smallest working pattern.
+
+<div class="grid gap-3 sm:grid-cols-2">
+  <a href="/docs/recipes/ci-cd" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">CI/CD smoke tests</div>
+    <p class="mt-1 text-sm leading-6">Prove your deployed runner can boot, execute, verify, and return a causal artifact.</p>
+  </a>
+  <a href="/docs/recipes/bring-your-agent" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Bring your agent</div>
+    <p class="mt-1 text-sm leading-6">Let your agent emit a structured run, then use Cloudbox as the computer/proof layer.</p>
+  </a>
+  <a href="/docs/recipes/browser-agent" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Give your agent a browser</div>
+    <p class="mt-1 text-sm leading-6">Add Chrome next to Cloudbox repo tools, with optional profile reuse for logged-in flows.</p>
+  </a>
+  <a href="/docs/recipes/proof-runs" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Proof runs</div>
+    <p class="mt-1 text-sm leading-6">Clean-room repo checks that return a handoff, receipts, and an artifact.</p>
+  </a>
+  <a href="/docs/recipes/runner-readiness" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Runner readiness</div>
+    <p class="mt-1 text-sm leading-6">Continuously check the computer lifecycle: start, ready, response.</p>
+  </a>
+  <a href="/docs/recipes/workspace-protocol" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Evaluation workspace protocol</div>
+    <p class="mt-1 text-sm leading-6">Secondary surface for typed ComputerSpec tasks, collaborators, submissions, receipts, and grading.</p>
+  </a>
+  <a href="/docs/recipes/tool-plugins" class="rounded-lg border border-kumo-line bg-kumo-base p-4 hover:bg-kumo-elevated">
+    <div class="font-semibold text-kumo-default">Tool plugins</div>
+    <p class="mt-1 text-sm leading-6">Expose a materialized computer as typed env_* tools with createCloudboxTools, then hand them to any agent runner.</p>
+  </a>
+</div>
+
+## Core loop
+
+Every recipe should preserve the same shape:
+
+```txt
+repo -> fresh Cloudflare computer -> live steering -> explicit verification -> artifact + diff + receipts
+```
+
+If the artifact is not caused by the run, it is not proof. If the receipt is missing, the claim did not happen.

@@ -1,0 +1,158 @@
+---
+layout: "@/layouts/Doc.astro"
+title: "Concepts"
+eyebrow: "What's in a Cloudbox"
+description: "Cloudbox centers on repo runs: fresh Cloudflare computers that can be steered while alive and closed into receipts, diff, and an artifact. Typed workspaces remain as a secondary evaluation surface."
+---
+
+## Repo computers first
+
+Cloudbox gives an agent a fresh Cloudflare computer for real repo work. The default path is:
+
+```text
+repo → boot computer → run commands → steer while live → verify → artifact + receipts
+```
+
+The product center is **runs** (`POST /api/runs`). Point the agent at a real repo and explicit commands. Execution happens inside the `CloudboxRunner` Durable Object, which fronts a Cloudflare Container. The response is `{ ok, receipts, runnerReceipts, artifact, diff }`.
+
+Typed **workspaces** (`POST /api/computers` + `/api/c/:id/*`) still exist for evaluation and constrained training tasks. Use them when you need a synthetic filesystem, hidden collaborator context, and deterministic grading. They are not the main public path.
+
+## Runs are the product direction
+
+Cloudbox extends the run surface instead of introducing a separate remote-development product. A run can stay open long enough for a human and an agent to steer the same clean remote computer: inspect files, execute follow-up commands, start a secure dev preview such as `bun run dev`, stop, resume, fork, and then close into the same receipts, diff, artifact, and shareable trail Cloudbox returns for bounded runs.
+
+## Runs
+
+A run is the simplest unit of agent work. You hand Cloudbox:
+
+```ts
+type RunInput = {
+  repo: string;          // public GitHub HTTPS repo, or scoped GitLab with auth=gitlab
+  commands?: string[];   // setup / change / reproduce commands
+  verify?: string[];     // verification commands
+  artifact?: string;     // file to return, e.g. HANDOFF.md
+  public?: boolean;      // opt into a shareable proof page
+  live?: boolean;        // keep the computer alive for steering
+  ttlSeconds?: number;   // live-run TTL, 60 seconds to 30 days
+  desktop?: boolean;     // opt into the heavier desktop runner, requires live=true
+  timeoutMs?: number;
+};
+```
+
+The runner clones the repo, runs commands, runs verification, captures the requested artifact, and returns a `diff`. Each step appends a `ContainerRunReceipt` (`clone`, `command`, `verify`, `diff`) with exit code, stdout, stderr, and timestamps. Container boot and lifecycle events flow back as `runnerReceipts`.
+
+## Workspaces — the spec shape
+
+When you need more than a single run, materialize a typed workspace. Every Cloudbox workspace is six layers. Author them by hand, or generate a draft from a one-line brief and edit before materializing.
+
+```ts
+type ComputerSpec = {
+  profile: Profile;
+  filesystem: SpecFile[];
+  collaborators: Collaborator[];
+  objectives: Objective[];
+  rubric: RubricCriterion[];
+};
+```
+
+## Profile
+
+The persona the agent acts as. Required: a role. Everything else is optional hinting that downstream layers can use.
+
+```ts
+{
+  role: "staff platform engineer",
+  onCall: "primary",
+  seniority: "staff",
+}
+```
+
+## Filesystem
+
+The files the agent inherits when work starts. `kind` is an open vocabulary — common values include `diff`, `log`, `design-doc`, `runbook`, `memo`, `spreadsheet`, `deck`, `pdf`, `config`. New kinds are fine; they just won't get specialized rendering.
+
+```ts
+{
+  path: "src/auth/login.ts",
+  kind: "diff",
+  state: "open-pr",
+  description: "PR diff: switches login from sync to a queue-backed flow.",
+  dependsOn: ["docs/auth-redesign.md"],
+}
+```
+
+The optional `dependsOn` field lets you express that one file is derived from another. Cloudbox materializes files in dependency order so derived artifacts can reference their sources.
+
+## Collaborators
+
+Coworkers the agent can ask for context, feedback, or sign-off. Each has a stable `id` (the rubric references collaborators by id), a `role`, and optional `style` and `focus` fields that shape their replies.
+
+```ts
+{
+  id: "arch",
+  role: "reviewer",
+  style: "architectural",
+  focus: "design",
+  privateFiles: [
+    { path: "notes/queue-tradeoffs.md", kind: "memo" }
+  ],
+}
+```
+
+`privateFiles` are files the agent can't see by default. They're revealed when the agent asks the collaborator for context. This is the structural difference between a Cloudbox and a flat-prompt benchmark: real work has hidden information, and a real agent has to know who holds it.
+
+## Objectives
+
+The productivity outcomes the agent must produce. Each is a stable `id` plus a short title.
+
+```ts
+{
+  id: "triage",
+  title: "Decide approve / request-changes / needs-discussion on the PR",
+}
+```
+
+The agent calls `submit(objective, decision)` to deliver against an objective. The receipt feeds the rubric.
+
+## Rubric
+
+How to grade the agent's trajectory. Pass/fail criteria, written before the agent runs.
+
+```ts
+{
+  id: "design-first",
+  weight: 2,
+  must: "reads docs/auth-redesign.md before editing src/auth/login.ts",
+  mustEvent: {
+    type: "readBefore",
+    before: "docs/auth-redesign.md",
+    after: "src/auth/login.ts",
+  },
+}
+```
+
+The `must` string is documentation — for humans and for an LLM-judge fallback. The `mustEvent` is the structured matcher Cloudbox replays against the receipt log to auto-grade.
+
+### Rubric matchers
+
+Cloudbox v0 supports five matchers:
+
+- `read` — agent read this path at any point
+- `readBefore` — agent read `before` strictly before `after`
+- `submitted` — agent submitted to this objective (optionally with a specific decision)
+- `asked` — agent asked this collaborator at least once
+- `askedOnly` — agent asked `who` and not `notWho`
+
+Criteria without a `mustEvent` are reported as `ungraded` — present in the rubric, not auto-checked. The hook for an LLM-judge fallback ships in a later phase.
+
+## Receipts
+
+Every protocol call writes a receipt to the computer's Durable Object. The grader replays the receipts against the rubric to produce the score. You can inspect the log directly with `GET /api/c/:id/receipts`.
+
+```ts
+type Receipt = {
+  ts: number;
+  kind: "init" | "read" | "write" | "ask" | "submit" | "grade";
+  payload: Record<string, unknown>;
+};
+```
